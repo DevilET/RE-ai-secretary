@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "RE AI Secretary 私人秘書",
+  "short_name": "RE Secretary",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f6f2",
+  "theme_color": "#1b3447",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

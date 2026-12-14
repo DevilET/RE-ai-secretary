@@ -1,0 +1,4 @@
+self.addEventListener('install',()=>self.skipWaiting());
+self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+self.addEventListener('push',e=>{let p={};try{p=e.data?.json()||{}}catch{}e.waitUntil(self.registration.showNotification(String(p.title||'RE AI Secretary').slice(0,100),{body:String(p.body||'你有一項提醒到期。').slice(0,250),tag:String(p.tag||'secretary-reminder').slice(0,150),icon:'./icon.svg',data:{url:new URL('./?page=tasks',self.registration.scope).href}}))});
+self.addEventListener('notificationclick',e=>{e.notification.close();const url=new URL('./?page=tasks',self.registration.scope).href;e.waitUntil((async()=>{const cs=await self.clients.matchAll({type:'window',includeUncontrolled:true});for(const c of cs){if(c.url.startsWith(self.registration.scope)){await c.navigate(url);return c.focus()}}return self.clients.openWindow(url)})())});

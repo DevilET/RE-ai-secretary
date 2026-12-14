@@ -37,8 +37,9 @@ jobs:
       - name: Assemble public website
         run: |
           mkdir -p dist
-          cp index.html dist/index.html
-          printf '{"commit":"%s"}\n' "$GITHUB_SHA" > dist/version.json
+          cp index.html manifest.webmanifest sw.js icon.svg dist/
+          node --check sw.js
+          printf '{"commit":"%s","version":"1.2.0-secure-reminders"}\n' "$GITHUB_SHA" > dist/version.json
           touch dist/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
