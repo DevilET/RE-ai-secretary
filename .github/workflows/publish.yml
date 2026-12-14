@@ -33,13 +33,31 @@ jobs:
           Path('/tmp/secretary.js').write_text('\n'.join(scripts))
           PY
           node --check /tmp/secretary.js
+      - name: Test Cantonese calendar and reminders
+        run: |
+          node <<'JS'
+          const assert=require('node:assert/strict'),h=require('node:fs').readFileSync('index.html','utf8');
+          const parts=h.slice(h.indexOf('const eventKinds='),h.indexOf('function eventHtml'))+h.slice(h.indexOf('function parseDate('),h.indexOf('function answer('));
+          const util="const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),dateOf=s=>new Date(s+'T00:00:00'),validDate=s=>/^\\d{4}-\\d{2}-\\d{2}$/.test(s||'')&&!isNaN(dateOf(s))&&key(dateOf(s))===s;const classify=s=>/保險|保單/.test(s)?'保險':'其他';";
+          const FixedDate=class extends Date {constructor(...a){super(...(a.length?a:['2026-12-14T09:39:00Z']))}};
+          const t=new Function('Date',util+parts+'return {autoRecord,eventOn,eventIcon,parseReminder};')(FixedDate);
+          const trip=t.autoRecord('記錄24-27Dec 去ray emily佛山');
+          assert.equal(trip.kind,'event');assert.equal(trip.shared,true);assert.equal(trip.data.date,'2026-12-24');assert.equal(trip.data.end_date,'2026-12-27');assert.equal(t.eventIcon({payload:trip.data}),'🧳');
+          for(const day of [24,25,26,27])assert(t.eventOn({payload:trip.data},'2026-12-'+day));
+          assert(!t.eventOn({payload:trip.data},'2026-12-28'));
+          const dinner=t.autoRecord('記錄明晚7點食晚飯');assert.equal(dinner.data.time,'19:00');assert.equal(dinner.data.event_type,'meal');
+          assert.equal(t.autoRecord('記錄保單12月31日到期').data.category,'保險');
+          assert.equal(t.parseReminder('今晚7點提我到順豐智能櫃拎文件').reminder.time,'19:00');
+          assert.equal(t.autoRecord('12月24日有冇行程'),null);
+          console.log('Calendar/reminder regression tests passed');
+          JS
       - uses: actions/configure-pages@v5
       - name: Assemble public website
         run: |
           mkdir -p dist
           cp index.html manifest.webmanifest sw.js icon.svg dist/
           node --check sw.js
-          printf '{"commit":"%s","version":"1.2.0-secure-reminders"}\n' "$GITHUB_SHA" > dist/version.json
+          python3 -c 'import json,os,re,pathlib; h=pathlib.Path("index.html").read_text(); v=re.search(r"version:\s*\x27([^\x27]+)\x27",h).group(1); pathlib.Path("dist/version.json").write_text(json.dumps({"commit":os.environ["GITHUB_SHA"],"version":v}))'
           touch dist/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
