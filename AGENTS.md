@@ -23,3 +23,8 @@ Read this file before any change. These are owner-approved acceptance requiremen
 - Verify the exact production URL and deployed commit. A successful build, database change, or deployment alone is not acceptance.
 - Distinguish implemented, deployed, independently verified, blocked and not implemented. Do not ask the owner to repeatedly test incomplete work. Never claim completion without evidence.
 - Do not charge, publish secrets, weaken security, or modify other projects to bypass a blocker. Report any genuine permissions or free-quota blocker explicitly.
+
+## Verified backend routing (2026-12-15)
+- Dedicated organization: RE Secretary (Free). Project: RE-AI-Secretary, ref `xejeocbxqbpppzgzcxvt`, Singapore, ACTIVE_HEALTHY. Use the RE Secretary connection, never Primary, for this project.
+- Independent member/item tables and private attachment bucket exist; anonymous SELECT/INSERT denied. No Auth users or activated members yet. The supported connector lacks Auth user administration; login function deployment was blocked. Do not bypass this restriction or claim login is finished.
+- Production remains on the previous configuration pending secure account setup and verified login. Do not cut over until new login and access tests pass; do not modify other apps or copy credentials.
