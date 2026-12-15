@@ -7,7 +7,7 @@ Read this file before any change. These are owner-approved acceptance requiremen
 - Use GitHub, a dedicated Supabase project, and ChatGPT for development. No Cloudflare, Lovable, AppDeploy, paid AI API, additional paid subscription, or automatic billing.
 - This application must have its own Supabase project, Auth, data, private storage, and notification infrastructure. Never share another application's project, credentials, Auth settings, redirects, or storage. Never pause, delete, overwrite, or migrate other applications to make room.
 - A prior shared-backend implementation is a known unresolved migration issue. Inventory it safely, verify migration and independence, then obtain authorization before destructive cleanup. Do not claim independence while the app still points to the previous backend.
-- Only two approved members. Direct password login; no public registration, visible login-name examples, cross-application email redirects, demo access, or client-side security bypass. Keep accounts distinct and enforce private/shared access on the server. Never publish account identifiers, passwords, activation tokens, private records, or service keys in this public repository.
+- Owner's revised requirement (2026-12-15): one explicitly authorized family login using the account owner's designated email; Emily and Ray are selectable data profiles after authentication, plus a shared space. Both people sharing this credential can access both profiles; do not claim interpersonal confidentiality. Use standard verified Supabase Auth, not a fabricated ChatGPT session or a client-side password. No public registration, visible account identifiers, cross-application redirects, demo access, or security bypass. Never publish account identifiers, passwords, activation tokens, private records, or service keys in this public repository.
 - Do not ask the owner to repeat already supplied account information; obtain it securely from the existing authorized conversation or account records. Do not store passwords in this file.
 
 ## User-facing functionality
@@ -19,12 +19,12 @@ Read this file before any change. These are owner-approved acceptance requiremen
 
 ## Release gate
 - Check prior requirements, exact target repository and backend, existing functions, and privacy before changing anything.
-- Validate code, authorization, valid and invalid login, isolation, shared access, persistence, calendar and chat, uploads, notifications and backup where applicable. Test on production and mobile where possible.
+- Validate code, authorization, valid and invalid login, unauthorized-account rejection, profile categorization, shared access, persistence, calendar and chat, uploads, notifications and backup where applicable. Test on production and mobile where possible.
 - Verify the exact production URL and deployed commit. A successful build, database change, or deployment alone is not acceptance.
 - Distinguish implemented, deployed, independently verified, blocked and not implemented. Do not ask the owner to repeatedly test incomplete work. Never claim completion without evidence.
 - Do not charge, publish secrets, weaken security, or modify other projects to bypass a blocker. Report any genuine permissions or free-quota blocker explicitly.
 
 ## Verified backend routing (2026-12-15)
 - Dedicated organization: RE Secretary (Free). Project: RE-AI-Secretary, ref `xejeocbxqbpppzgzcxvt`, Singapore, ACTIVE_HEALTHY. Use the RE Secretary connection, never Primary, for this project.
-- Independent member/item tables and private attachment bucket exist; anonymous SELECT/INSERT denied. No Auth users or activated members yet. The supported connector lacks Auth user administration; login function deployment was blocked. Do not bypass this restriction or claim login is finished.
+- Independent member/item tables and private attachment bucket exist; anonymous SELECT/INSERT denied. No Auth users or activated members yet. The original two-account plan has been superseded by one authorized account with two profiles. The supported connector lacks Auth user administration; login function deployment was blocked. Do not bypass this restriction or claim login is finished.
 - Production remains on the previous configuration pending secure account setup and verified login. Do not cut over until new login and access tests pass; do not modify other apps or copy credentials.
