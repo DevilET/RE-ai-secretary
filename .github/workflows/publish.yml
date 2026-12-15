@@ -158,11 +158,34 @@ jobs:
             console.log('Independent email authentication prerequisites and anonymous data access checked');
           })().catch(e=>{console.error(e.message);process.exit(1)});
           JS
+      - name: Test document classification and stage PDF reader
+        run: |
+          node <<'JS'
+          const assert=require('node:assert/strict'),h=require('node:fs').readFileSync('index.html','utf8');
+          const classify=h.slice(h.indexOf('function classify(')).split('\n')[0];
+          const doc=h.slice(h.indexOf('function documentClassification('),h.indexOf('async function extractDocumentText('));
+          const c=new Function(classify+doc+'return documentClassification')();
+          assert.equal(c('Insurance Claim Settlement Claim No. 123','','sample.pdf').category,'保險');
+          assert.equal(c('Tax invoice number 123','','sample.pdf').category,'財務');
+          assert.equal(c('','','sample.pdf').category,'待整理');
+          assert.equal(c('','保單','sample.pdf').analysis_status,'description_classified');
+          assert(h.includes('stagedChatFiles.length){await saveChatFiles'));
+          assert(h.includes('downloaded.size!==file.size'));
+          JS
+          mkdir -p /tmp/secretary-pdf
+          cd /tmp/secretary-pdf
+          npm pack pdfjs-dist@4.10.38 --ignore-scripts --silent
+          tar -xzf pdfjs-dist-4.10.38.tgz
+          test -s package/legacy/build/pdf.mjs
+          test -s package/legacy/build/pdf.worker.mjs
       - uses: actions/configure-pages@v5
       - name: Assemble public website
         run: |
           mkdir -p dist
           cp index.html manifest.webmanifest sw.js icon.svg dist/
+          mkdir -p dist/vendor/pdfjs
+          cp /tmp/secretary-pdf/package/legacy/build/pdf.mjs /tmp/secretary-pdf/package/legacy/build/pdf.worker.mjs /tmp/secretary-pdf/package/LICENSE dist/vendor/pdfjs/
+          cp -R /tmp/secretary-pdf/package/cmaps /tmp/secretary-pdf/package/standard_fonts dist/vendor/pdfjs/
           node --check sw.js
           python3 -c 'import json,os,re,pathlib; h=pathlib.Path("index.html").read_text(); v=re.search(r"version:\s*\x27([^\x27]+)\x27",h).group(1); pathlib.Path("dist/version.json").write_text(json.dumps({"commit":os.environ["GITHUB_SHA"],"version":v}))'
           touch dist/.nojekyll
