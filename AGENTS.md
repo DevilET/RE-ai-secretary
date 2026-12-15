@@ -31,3 +31,7 @@ Read this file before any change. These are owner-approved acceptance requiremen
 
 ## Explicit notes rule
 - For secretary-created events, tasks and records, never copy the command or conversation into the notes field. Default to blank notes; only store the explicit note/body requested by the user. Preserve original conversation separately, preserve manually edited notes, and preserve structured schedule/reminder fields and actual uploaded files. Test this behavior before release.
+
+## Secretary completion and calendar visibility
+- Never label an action complete on insert response alone. Re-read the persisted records and verify expected fields, profile/shared scope and destination display logic. Report failure or uncertain status rather than success if verification fails; preserve records and avoid duplicate retries.
+- Calendar has one independent filter: All includes both people and shared events, individual filters include that person's private and applicable shared events, Shared includes shared events. A global private filter must never silently override calendar All. Multi-day events must appear on every included date. Keep chat notes blank by default.
