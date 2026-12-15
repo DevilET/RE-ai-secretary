@@ -135,7 +135,18 @@ jobs:
           assert(!t.anniversaryPlan(wedding,[weddingRow],member2).actions);
           assert(!t.anniversaryPlan('我們是2018年6月20日結婚，結婚紀念日幾多週年',[],member2).actions);
           assert(h.includes('r=anniversaryPlan(q,items,user,privacy)||contextualPlan'));
-          console.log('Annual anniversary, mixed question and instruction, calendar projection and prior regressions passed');
+          const appointment=t.agentPlan('31/12 2:30pm Emily Ray 去示例醫務所 覆診 看檢查報告及跟進 尖沙咀').actions[0];
+          assert.equal(appointment.data.time,'14:30');
+          assert.equal(appointment.data.title,'示例醫務所覆診');
+          assert.equal(appointment.data.note,'看檢查報告及跟進');
+          assert.equal(appointment.data.location,'尖沙咀');
+          assert(appointment.shared);
+          assert.equal(t.agentPlan('18/12 7pm 約朋友食晚飯，地點：中環').actions[0].data.location,'中環');
+          assert.equal(t.agentPlan('18/12 12am 約朋友食飯').actions[0].data.time,'00:00');
+          assert.equal(t.agentPlan('18/12 12pm 約朋友食飯').actions[0].data.time,'12:00');
+          assert.equal(t.contextualPlan('地址：中環',[{context_ids:['e']}],[meal],member2).edits[0].payload.location,'中環');
+          assert(h.includes("field('地點／地址'"));
+          console.log('Structured event details, AM/PM, location and previous regressions passed');
           JS
       - name: Verify independent family authentication prerequisites
         run: |
@@ -169,6 +180,16 @@ jobs:
           assert.equal(c('Tax invoice number 123','','sample.pdf').category,'財務');
           assert.equal(c('','','sample.pdf').category,'待整理');
           assert.equal(c('','保單','sample.pdf').analysis_status,'description_classified');
+          const report=c('SLEEP STUDY REPORT\nClinic: Example Medical Centre\nReport Date: 2026-11-30\nTest Name: Polysomnography','','sample.pdf');
+          assert.equal(report.category,'健康');
+          assert(report.title.includes('睡眠檢查報告'));
+          assert(report.title.includes('Example Medical Centre'));
+          assert(report.document_summary.includes('Polysomnography'));
+          assert.equal(report.document_date,'2026-11-30');
+          assert.equal(c('GASTROSCOPY REPORT','','sample.pdf').category,'健康');
+          assert.equal(c('','','sample.pdf').analysis_status,'needs_review');
+          assert(h.includes('p.document_summary'));
+          assert(h.includes('Number(x.payload.filing_version||0)<2'));
           assert(h.includes('stagedChatFiles.length){await saveChatFiles'));
           assert(h.includes('downloaded.size!==file.size'));
           JS
@@ -209,7 +230,7 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 12); do
-            if curl -fsSL --max-time 15 "${SITE_URL%/}/version.json?sha=$GITHUB_SHA" > /tmp/version.json && python3 -c 'import json,os; assert json.load(open("/tmp/version.json"))["commit"] == os.environ["GITHUB_SHA"]' && curl -fsSL --max-time 15 "${SITE_URL%/}/?sha=$GITHUB_SHA" > /tmp/homepage.html && grep -q 'My AI Secretary' /tmp/homepage.html; then
+            if curl -fsSL --max-time 15 "${SITE_URL%/}/version.json?sha=$GITHUB_SHA" > /tmp/version.json && python3 -c 'import json,os; assert json.load(open("/tmp/version.json"))["commit"] == os.environ["GITHUB_SHA"]' && curl -fsSL --max-time 15 "${SITE_URL%/}/?sha=$GITHUB_SHA" > /tmp/homepage.html && grep -q 'My AI Secretary' /tmp/homepage.html && curl -fsSL --max-time 15 "${SITE_URL%/}/vendor/pdfjs/pdf.mjs" -o /tmp/pdf-live.mjs && test -s /tmp/pdf-live.mjs; then
               echo "Verified live commit $GITHUB_SHA"
               exit 0
             fi
