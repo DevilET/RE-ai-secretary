@@ -254,7 +254,7 @@ jobs:
           node --check sw.js
           python3 -c 'import json,os,re,pathlib; h=pathlib.Path("index.html").read_text(); v=re.search(r"version:\s*\x27([^\x27]+)\x27",h).group(1); pathlib.Path("dist/version.json").write_text(json.dumps({"commit":os.environ["GITHUB_SHA"],"version":v}))'
           touch dist/.nojekyll
-      - name: Exercise attachment Send in mobile WebKit with isolated test storage
+      - name: Exercise ChatGPT work log, navigation and retained attachment logic in mobile WebKit
         run: |
           set -euo pipefail
           mkdir -p /tmp/secretary-browser
@@ -291,6 +291,22 @@ jobs:
               const html=original.slice(0,at)+fixture+'<\/script></body></html>';
               await page.route('http://127.0.0.1:8765/',r=>r.fulfill({contentType:'text/html',body:html}));
               await page.goto('http://127.0.0.1:8765/');
+              await page.locator('#copySecretaryGuide').waitFor();
+              assert.equal(await page.locator('#chatForm').count(),0);
+              assert.equal(await page.locator('a[href="https://chatgpt.com/"]').count(),1);
+              assert.equal(page.url(),'http://127.0.0.1:8765/');
+              await page.locator('.mobile-nav [data-nav="calendar"]').click();
+              await page.locator('#addEvent').waitFor();
+              await page.locator('.mobile-nav [data-nav="library"]').click();
+              await page.locator('#addRecord').waitFor();
+              await page.locator('.mobile-nav [data-nav="tasks"]').click();
+              await page.locator('.mobile-nav [data-nav="chat"]').click();
+              await page.locator('#copySecretaryGuide').waitFor();
+              await page.locator('#reloadSecretaryLog').click();
+              await page.locator('#copySecretaryGuide').waitFor();
+              assert.equal(await page.evaluate(()=>window.__fixture.rows.length),0);
+              // Legacy chat remains dormant in production. Retain regression coverage in this isolated fixture.
+              await page.evaluate(()=>{chat=legacyChat;render()});
               await page.locator('#chatForm').waitFor();
               const png=await page.evaluate(()=>{let c=document.createElement('canvas');c.width=1100;c.height=300;let g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,c.width,c.height);g.fillStyle='black';g.font='48px Arial';g.fillText('Medical report',40,90);g.fillText('Amount paid: HK$ 1200.00',40,180);return c.toDataURL('image/png').split(',')[1]});
               const file={name:'synthetic-test.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')};
@@ -314,7 +330,7 @@ jobs:
               const ocr=await page.evaluate(async data=>{const b=Uint8Array.from(atob(data),c=>c.charCodeAt(0));return window.__fixture.realExtract(new Blob([b],{type:'image/png'}),'sample.png')},png);
               assert(ocr.state==='ocr_text'&&/medical report/i.test(ocr.text),'Bundled OCR failed: '+ocr.state);
               assert.deepEqual(errors,[]);
-              console.log('Mobile WebKit Send, visible progress, isolated storage readback, retry deduplication and real OCR passed');
+              console.log('Mobile WebKit ChatGPT work log, no automatic redirect, data navigation, legacy isolated attachment regressions and real OCR passed');
             }finally{await browser.close()}
           })().catch(e=>{console.error(e);process.exit(1)});
           JS
@@ -338,7 +354,7 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 12); do
-            if curl -fsSL --max-time 15 "${SITE_URL%/}/version.json?sha=$GITHUB_SHA" > /tmp/version.json && python3 -c 'import json,os; assert json.load(open("/tmp/version.json"))["commit"] == os.environ["GITHUB_SHA"]' && curl -fsSL --max-time 15 "${SITE_URL%/}/?sha=$GITHUB_SHA" > /tmp/homepage.html && grep -q 'My AI Secretary' /tmp/homepage.html && curl -fsSL --max-time 15 "${SITE_URL%/}/vendor/pdfjs/pdf.mjs" -o /tmp/pdf-live.mjs && test -s /tmp/pdf-live.mjs && curl -fsSL --max-time 15 "${SITE_URL%/}/vendor/ocr/worker.min.js" -o /tmp/ocr-live.js && test -s /tmp/ocr-live.js; then
+            if curl -fsSL --max-time 15 "${SITE_URL%/}/version.json?sha=$GITHUB_SHA" > /tmp/version.json && python3 -c 'import json,os; assert json.load(open("/tmp/version.json"))["commit"] == os.environ["GITHUB_SHA"]' && curl -fsSL --max-time 15 "${SITE_URL%/}/?sha=$GITHUB_SHA" > /tmp/homepage.html && grep -q 'My AI Secretary' /tmp/homepage.html && grep -q '1.8.0-chatgpt-control' /tmp/homepage.html && grep -q 'AI 秘書工作紀錄' /tmp/homepage.html && curl -fsSL --max-time 15 "${SITE_URL%/}/vendor/pdfjs/pdf.mjs" -o /tmp/pdf-live.mjs && test -s /tmp/pdf-live.mjs && curl -fsSL --max-time 15 "${SITE_URL%/}/vendor/ocr/worker.min.js" -o /tmp/ocr-live.js && test -s /tmp/ocr-live.js; then
               echo "Verified live commit $GITHUB_SHA"
               exit 0
             fi
