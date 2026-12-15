@@ -18,7 +18,7 @@
 @media(max-width:800px){.shell{display:block}.sidebar{display:none}.topbar{padding:10px 12px;gap:6px}.topbar .brandmark{width:30px;height:32px}.topbar .brandmark .ui-icon{width:25px;height:25px}.topbar .brand{gap:7px;min-width:0}.topbar .brand b{font-size:13px}.topbar .brand small{font-size:10px;color:#718697}.topbar .row{gap:4px;flex-wrap:nowrap}.topbar select{max-width:101px;min-height:34px;padding:4px;font-size:11px}.topbar .iconbtn{width:31px;height:34px;min-height:34px;padding:5px}.topbar .desktops{display:none}.workspace main{padding:17px 12px 95px}.dashboard{gap:14px}.dash-welcome{gap:8px;flex-wrap:wrap}.dash-welcome h1{font-size:23px}.dash-welcome p{font-size:12px}.dash-date{font-size:11px;margin-left:auto}.dash-scopes{gap:6px}.scope-caption{width:100%;font-size:12px}.scope-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:100%}.scope-buttons button{padding:6px 5px;font-size:11px;min-height:35px;white-space:normal}.scope-buttons small{display:none}.dash-panels{grid-template-columns:1fr;gap:10px}.dash-right{gap:10px}.dash-card{padding:13px}.dash-card-head h2{font-size:15px}.dash-today{min-height:205px}.dash-empty{min-height:105px}.dash-empty.compact{min-height:38px}.category-tiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}.category-tile{min-height:93px;padding:10px 3px 14px}.category-tile>.ui-icon{width:24px;height:24px}.category-tile b{font-size:12px}.dash-secretary{padding:11px;gap:7px;flex-wrap:wrap}.dash-secretary>div:nth-child(2){flex:1}.dash-secretary .primary{margin-left:0;width:100%;justify-content:center}.mobile-nav .ui-icon{width:22px;height:22px}.mobile-nav button{gap:3px;color:#617184}.mobile-nav button.active{color:#245a75}.mobile-nav .navlabel{font-size:10px}.mobile-nav{box-shadow:0 -2px 12px #233d5010}.report-footer{flex-wrap:wrap}}
 @media(max-width:360px){.topbar .brand b{font-size:11px}.topbar .brandmark{display:none}.category-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
 </style><link rel="manifest" href="./manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="apple-touch-icon" href="./icon.svg"></head><body><div id="app"></div><dialog id="modal"></dialog><div id="toast" role="status" aria-live="polite"></div><script>// Only public Supabase URL and publishable/anon key may appear here. Never service_role.
-window.SECRETARY_CONFIG = { supabaseUrl: 'https://xejeocbxqbpppzgzcxvt.supabase.co', supabaseKey: 'sb_publishable_xfnQUnvYGYIhwp0y_7TInw_wZaOxQin', version: '1.6.9-structured-filing' };
+window.SECRETARY_CONFIG = { supabaseUrl: 'https://xejeocbxqbpppzgzcxvt.supabase.co', supabaseKey: 'sb_publishable_xfnQUnvYGYIhwp0y_7TInw_wZaOxQin', version: '1.7.0-attachment-intent' };
 
 'use strict';
 const $=id=>document.getElementById(id),app=$('app'),modal=$('modal');
@@ -448,9 +448,53 @@ function documentClassification(text,description,name,type){
  const summary=category==='待整理'?'': [hit?.[1]?'文件類型：'+hit[1]:'分類：'+category,issuer?'發出機構：'+issuer:'',dateLine?'文件日期：'+dateLine:'',...fields].filter(Boolean).join('\n');
  return {title,category,document_summary:summary,document_issuer:issuer,document_date:dateLine,filing_version:2,classification_basis:clean?'文件文字及說明':hint?'使用者說明':'尚無可辨識文字',analysis_status:category==='待整理'?'needs_review':clean?'text_classified':'description_classified'};
 }
+
+let ocrLibraryPromise;
+async function localImageText(blob){
+ let worker,timeout;
+ try{
+  const root=new URL('./vendor/ocr/',location.href);
+  if(!ocrLibraryPromise)ocrLibraryPromise=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=new URL('tesseract.min.js',root).href;s.onload=()=>resolve(window.Tesseract);s.onerror=()=>reject(Error('本機文字辨識程式未能載入'));document.head.append(s)}).catch(e=>{ocrLibraryPromise=null;throw e});
+  const lib=await ocrLibraryPromise;
+  let expired=false;
+  const operation=(async()=>{worker=await lib.createWorker(['eng','chi_tra'],1,{workerPath:new URL('worker.min.js',root).href,corePath:new URL('core/',root).href,langPath:new URL('lang/',root).href,cacheMethod:'none',workerBlobURL:false});if(expired){await worker.terminate();throw Error('文字辨識逾時');}await worker.setParameters({tessedit_pageseg_mode:'3'});const r=await worker.recognize(blob);return {text:String(r.data.text||'').trim().slice(0,30000),confidence:Number(r.data.confidence||0)};})();
+  const result=await Promise.race([operation,new Promise((_,reject)=>{timeout=setTimeout(()=>{expired=true;reject(Error('文字辨識逾時'))},90000)})]);
+  return {...result,state:result.text?'ocr_text':'no_text'};
+ }catch(e){return {text:'',state:'read_error',error:'相片文字未能可靠辨識'};}
+ finally{clearTimeout(timeout);if(worker)try{await worker.terminate()}catch{}}
+}
+function attachmentIntent(text,instruction,confidence=100){
+ const q=String(instruction||''),source=String(text||''),lines=source.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ const addressWanted=/(?:地址|地點|位置|address)/i.test(q)&&/(?:更新|補充|記|放|加入|這裡有|這裏有|呢度有|這里有|提供|有.*地址)/i.test(q);
+ const expenseWanted=/(?:費用|醫療費|收費|金額|expense|cost)/i.test(q)&&/(?:記|儲存|保存|查詢|record)/i.test(q);
+ const addresses=lines.map(x=>x.match(/^(?:地址|診所地址|address|clinic address)\s*[:：]\s*(.{4,180})$/i)?.[1]).filter(Boolean);
+ const totals=lines.map(x=>x.match(/^(?:實付金額|已付金額|實收金額|已收款|amount paid|total paid|paid amount)\s*[:：]?\s*(HKD|HK\$|港幣|港元)\s*([0-9][0-9,]*(?:\.\d{2})?)\s*$/i)).filter(Boolean);
+ const address=[...new Set(addresses)].length===1?addresses[0]:'';
+ const amounts=[...new Set(totals.map(x=>Number(x[2].replace(/,/g,''))))].filter(x=>Number.isFinite(x)&&x>0);
+ return {addressWanted,expenseWanted,address:confidence>=85?address:'',amount:confidence>=85&&amounts.length===1?amounts[0]:null,currency:'HKD',confidence,needsReview:(addressWanted&&!address)||(expenseWanted&&amounts.length!==1)||confidence<85};
+}
+async function fulfillAttachmentIntent(record,instruction,ex,profile){
+ const p=record.payload,intent=attachmentIntent(ex.text,instruction,ex.confidence??(ex.state==='text'?100:0)),done=[],pending=[],ids=[];
+ if(!intent.addressWanted&&!intent.expenseWanted)return {done,pending,ids};
+ // OCR is not proof of the correct target or amount. Keep a source-linked candidate
+ // for director verification; never overwrite a shared event or invent a payment.
+ if(intent.addressWanted){
+  const targets=items.filter(x=>x.kind==='event'&&x.owner_id===profile.id&&(x.owner_label===profile.name||x.scope==='shared')&&/覆診|複診|復診|就診|醫務所|診所/.test(x.payload.title)&&instruction.replace(/\s/g,'').includes(x.payload.title.replace(/覆診|複診|復診|就診/g,'').replace(/\s/g,'')));
+  pending.push({kind:'address',candidate:intent.address||'',target_ids:targets.map(x=>x.id),reason:!intent.address?'原件未能可靠讀出完整地址':targets.length!==1?'未能唯一識別原日曆行程':'須核對原件地址與診所是否一致'});
+ }
+ if(intent.expenseWanted){
+  pending.push({kind:'medical_expense',candidate:intent.amount,currency:intent.amount===null?'':intent.currency,reason:intent.amount===null?'未能可靠辨識已付金額及幣別':'須核對原件金額及付款性質'});
+ }
+ const next={...p,attachment_instruction:instruction,attachment_actions:pending,attachment_action_status:'needs_review'};
+ const res=await sb.from('re_secretary_items').update({payload:next}).eq('id',record.id).eq('owner_id',profile.id).select('*').single();fail(res.error);
+ items=items.map(x=>x.id===record.id?res.data:x);
+ return {done,pending,ids,record:res.data};
+}
+
 async function extractDocumentText(blob,name){
  if(!blob.size||blob.size>10*1024*1024)throw Error('檔案為空或超過 10 MB');
  if(/\.(txt|csv)$/i.test(name))return {text:(await blob.slice(0,100000).text()).slice(0,30000),state:'text'};
+ if(/^image\/(jpeg|png|webp|bmp|tiff)$/i.test(blob.type)||/\.(jpe?g|png|webp|bmp|tiff?)$/i.test(name))return localImageText(blob);
  if(!/\.pdf$/i.test(name)&&blob.type!=='application/pdf')return {text:'',state:'unsupported'};
  let doc,task;
  try{
@@ -496,14 +540,14 @@ async function auditStoredFiles(){
 
 async function saveChatFiles(files,note,privacy){
  if(!user||!cloud||busy)return;
- busy=true;const profile={...user},saved=[],failed=[];const form=$('chatForm'),btn=$('chatAttach');if(btn)btn.disabled=true;
+ busy=true;const profile={...user},saved=[],failed=[],pendingActions=[];const form=$('chatForm'),btn=$('chatAttach');if(btn)btn.disabled=true;
  try{
   for(const file of files.slice(0,10)){
    let x=null,uploaded=false;
    try{
     if(!file.size||file.size>10*1024*1024)throw Error('檔案為空或超過 10 MB');
     const ex=await extractDocumentText(file,file.name),a=documentClassification(ex.text,note,file.name,file.type);
-    x=make('record',{...a,note:explicitSecretaryNote(note),...(ex.text?{extracted_text:ex.text}:{}),analysis_state:ex.state,analysis_partial:!!ex.partial,...(ex.error?{analysis_error:ex.error}:{}),due:'',backup:false},privacy);
+    x=make('record',{...a,note:explicitSecretaryNote(note),...(ex.text?{extracted_text:ex.text}:{}),analysis_state:ex.state,ocr_confidence:ex.confidence??null,analysis_partial:!!ex.partial,...(ex.error?{analysis_error:ex.error}:{}),due:'',backup:false},privacy);
     x.owner_id=profile.id;x.owner_label=profile.name;
     const path=profile.id+'/'+x.id+'/attachment';x.payload.file={name:file.name,size:file.size,type:file.type||'application/octet-stream',path};
     await write(x);
@@ -514,10 +558,11 @@ async function saveChatFiles(files,note,privacy){
     if(x&&items.some(i=>i.id===x.id)){try{let d=await sb.from('re_secretary_items').delete().eq('id',x.id);fail(d.error);items=items.filter(i=>i.id!==x.id)}catch{failed.push(file.name+'：部分記錄需核對');continue}}
     failed.push(file.name+'：'+(e.message||'儲存失敗'));
    }
+   const stored=saved.find(v=>v.id===x?.id);if(stored&&note){try{const result=await fulfillAttachmentIntent(stored,note,{text:stored.payload.extracted_text||'',state:stored.payload.analysis_state,confidence:stored.payload.ocr_confidence},profile);pendingActions.push(...result.pending);if(result.record)saved[saved.indexOf(stored)]=result.record;}catch(e){pendingActions.push({kind:'instruction',reason:'附件指令未能完成核對'});}}
   }
   if(files.length>10)failed.push('超出每次 10 個檔案上限的附件未上載');
-  const reply=(saved.length?'已自動儲存 '+saved.length+' 個檔案：\n'+saved.map(x=>x.payload.category+'｜'+x.payload.title+(x.payload.analysis_status==='needs_review'?'（未能可靠分類，待整理）':x.payload.analysis_status==='description_classified'?'（依你的說明分類，未能閱讀原件）':'（已提取文件文字）')+(x.payload.analysis_partial?'（僅分析部分頁面）':'')).join('\n')+'\n已重新核對檔案及資料庫。掃描 PDF、相片及 Office 文件尚未支援內文辨識。':'未有成功儲存的附件。')+(failed.length?'\n未完成：'+failed.join('；'):'');
-  let m=make('chat',{query:'上載 '+files.map(x=>x.name).join('、').slice(0,2500)+(note?'｜'+note:''),reply,action_ids:saved.map(x=>x.id),verification:failed.length||saved.some(x=>x.payload.analysis_status==='needs_review'||x.payload.analysis_status==='description_classified')?'unverified':'verified'},privacy);m.owner_id=profile.id;m.owner_label=profile.name;
+  const reply=(saved.length?'已自動儲存 '+saved.length+' 個檔案：\n'+saved.map(x=>x.payload.category+'｜'+x.payload.title+(x.payload.analysis_status==='needs_review'?'（未能可靠分類，待整理）':x.payload.analysis_status==='description_classified'?'（依你的說明分類，未能閱讀原件）':'（已提取文件文字）')+(x.payload.analysis_partial?'（僅分析部分頁面）':'')).join('\n')+'\n已重新核對檔案及資料庫。相片可嘗試本機文字辨識；掃描 PDF 及 Office 內文仍有限制。':'未有成功儲存的附件。')+(failed.length?'\n未完成：'+failed.join('；'):'')+(pendingActions.length?'\n附件指令未完成：\n'+pendingActions.map(a=>(a.kind==='address'?'更新日曆地址':a.kind==='medical_expense'?'記錄醫療費用':'執行指令')+'｜'+a.reason).join('\n'):'');
+  let m=make('chat',{query:'上載 '+files.map(x=>x.name).join('、').slice(0,2500)+(note?'｜'+note:''),reply,action_ids:saved.map(x=>x.id),verification:pendingActions.length||failed.length||saved.some(x=>x.payload.analysis_status==='needs_review'||x.payload.analysis_status==='description_classified')?'unverified':'verified'},privacy);m.owner_id=profile.id;m.owner_label=profile.name;
   await write(m);
   stagedChatFiles=files.filter(f=>!saved.some(x=>x.payload.file?.name===f.name&&x.payload.file?.size===f.size));
   if(page==='chat'){render();if(failed.length&&$('chatForm'))$('chatForm').elements.query.value=note;}
