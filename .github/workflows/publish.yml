@@ -103,7 +103,23 @@ jobs:
           assert.equal(edit.edits[0].payload.note,'保留');
           assert.equal(t.contextualPlan('改到18/12',[{context_ids:['e']}],[meal],member2).edits[0].payload.date,'2026-12-18');
           assert(!t.contextualPlan('改到晚上7時',[{context_ids:['e','trip']}],[meal,tripNamed],member2).edits);
-          console.log('Contextual chat, calendar readback, safe follow-up edits and prior regressions passed');
+          const compound=t.agentPlan('幫我係日曆mark 12月23號星期三早上5-9點 Emily and Ray 有事 備註： 屋企檢查\n然後每年這日子前3星期通知我 要預約師傅。另外今年12月22日晚出多一個信息通知我們。');
+          assert.equal(compound.actions.length,3);
+          const [main,annual,once]=compound.actions;
+          assert.equal(main.data.title,'屋企檢查');
+          assert.equal(main.data.note,'');
+          assert.equal(main.data.time,'05:00');
+          assert.equal(main.data.end,'09:00');
+          assert(main.shared);
+          assert.equal(annual.data.due,'2027-12-02');
+          assert.equal(annual.data.recurrence.lead_days,21);
+          assert.equal(annual.data.recurrence.active,true);
+          assert.equal(once.data.due,'2026-12-22');
+          assert.equal(once.data.time,'19:00');
+          assert.equal(once.data.time_default,true);
+          assert.equal(t.agentPlan('12-15/12 去旅行').actions[0].data.time,'');
+          assert.equal(t.agentPlan('17/12 早上5-9點食早餐，備註：帶文件').actions[0].data.note,'帶文件');
+          console.log('Structured compound actions, annual reminders, time ranges and previous regressions passed');
           JS
       - name: Verify independent family authentication prerequisites
         run: |
