@@ -28,3 +28,6 @@ Read this file before any change. These are owner-approved acceptance requiremen
 - Dedicated organization: RE Secretary (Free). Project: RE-AI-Secretary, ref `xejeocbxqbpppzgzcxvt`, Singapore, ACTIVE_HEALTHY. Use the RE Secretary connection, never Primary, for this project.
 - Independent member/item tables and private attachment bucket exist; anonymous SELECT/INSERT denied. No Auth users or activated members yet. The original two-account plan has been superseded by one authorized account with two profiles. The supported connector lacks Auth user administration; login function deployment was blocked. Do not bypass this restriction or claim login is finished.
 - Production remains on the previous configuration pending secure account setup and verified login. Do not cut over until new login and access tests pass; do not modify other apps or copy credentials.
+
+## Explicit notes rule
+- For secretary-created events, tasks and records, never copy the command or conversation into the notes field. Default to blank notes; only store the explicit note/body requested by the user. Preserve original conversation separately, preserve manually edited notes, and preserve structured schedule/reminder fields and actual uploaded files. Test this behavior before release.
