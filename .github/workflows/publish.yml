@@ -65,7 +65,17 @@ jobs:
           const member={id:'fixture',name:'Emily'},a=m.actions[0],existing=[{kind:a.kind,owner_id:'fixture',owner_label:'Emily',scope:'private',payload:a.data}];
           assert(t.agentDuplicate(a,existing,member,'private'));
           assert(!t.agentDuplicate(a,existing,{...member,name:'Ray'},'private'));
-          console.log('Calendar/reminder and automatic follow-up regression tests passed');
+          assert.equal(trip.data.note,'');
+          assert.equal(dinner.data.note,'');
+          assert(p.actions.every(x=>x.data.note===''));
+          assert(m.actions.every(x=>x.data.note===''));
+          const annotated=t.agentPlan('17/12 晚約左朋友食晚飯，備註：帶禮物');
+          assert.equal(annotated.actions[0].data.note,'帶禮物');
+          assert(!annotated.actions[0].data.title.includes('備註'));
+          const remembered=t.agentPlan('17/12 約朋友食晚飯。記住內文：需要預約');
+          assert.equal(remembered.actions[0].data.note,'需要預約');
+          assert.equal(t.parseReminder('今晚7點提我取件').reminder.note,'');
+          console.log('Calendar/reminder, follow-up and explicit-note regression tests passed');
           JS
       - name: Verify independent family authentication prerequisites
         run: |
