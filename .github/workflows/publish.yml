@@ -40,7 +40,7 @@ jobs:
           const parts=h.slice(h.indexOf('const eventKinds='),h.indexOf('function eventHtml'))+h.slice(h.indexOf('function parseDate('),h.indexOf('function answer('));
           const util="const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),dateOf=s=>new Date(s+'T00:00:00'),validDate=s=>/^\\d{4}-\\d{2}-\\d{2}$/.test(s||'')&&!isNaN(dateOf(s))&&key(dateOf(s))===s;const classify=s=>/保險|保單/.test(s)?'保險':'其他';";
           const FixedDate=class extends Date {constructor(...a){super(...(a.length?a:['2026-12-14T09:39:00Z']))}};
-          const t=new Function('Date',util+parts+'return {autoRecord,eventOn,eventIcon,parseReminder,agentPlan,agentDuplicate,contextualPlan};')(FixedDate);
+          const t=new Function('Date',util+parts+'return {autoRecord,eventOn,eventIcon,parseReminder,agentPlan,agentDuplicate,contextualPlan,anniversaryPlan,annualOccur,calendarYearRows,calendarVerified};')(FixedDate);
           const trip=t.autoRecord('記錄24-27Dec 去ray emily佛山');
           assert.equal(trip.kind,'event');assert.equal(trip.shared,true);assert.equal(trip.data.date,'2026-12-24');assert.equal(trip.data.end_date,'2026-12-27');assert.equal(t.eventIcon({payload:trip.data}),'🧳');
           for(const day of [24,25,26,27])assert(t.eventOn({payload:trip.data},'2026-12-'+day));
@@ -119,7 +119,23 @@ jobs:
           assert.equal(once.data.time_default,true);
           assert.equal(t.agentPlan('12-15/12 去旅行').actions[0].data.time,'');
           assert.equal(t.agentPlan('17/12 早上5-9點食早餐，備註：帶文件').actions[0].data.note,'帶文件');
-          console.log('Structured compound actions, annual reminders, time ranges and previous regressions passed');
+          const wedding='6月20日 Emily Ray 結婚紀念日（我們是2018年6月20日結婚，即係幾多週年）幫我每年記錄這一天是結婚紀念日';
+          const weddingPlan=t.anniversaryPlan(wedding,[],member2);
+          assert.equal(weddingPlan.actions.length,1);
+          assert(weddingPlan.actions[0].shared);
+          assert.equal(weddingPlan.actions[0].data.note,'');
+          assert(weddingPlan.assumptions[0].includes('8週年'));
+          const weddingRow={id:'wedding',kind:'event',owner_id:'family',owner_label:'Emily',scope:'shared',payload:weddingPlan.actions[0].data};
+          assert.equal(t.annualOccur(weddingRow,2027).payload.title,'結婚紀念日（9週年）');
+          assert.equal(t.annualOccur(weddingRow,2028).payload.title,'結婚紀念日（10週年）');
+          assert(t.eventOn(weddingRow,'2028-06-20'));
+          assert(!t.eventOn(weddingRow,'2028-06-19'));
+          assert(!t.eventOn(weddingRow,'2025-06-20'));
+          assert(t.calendarVerified(weddingRow,[weddingRow],member2));
+          assert(!t.anniversaryPlan(wedding,[weddingRow],member2).actions);
+          assert(!t.anniversaryPlan('我們是2018年6月20日結婚，結婚紀念日幾多週年',[],member2).actions);
+          assert(h.includes('r=anniversaryPlan(q,items,user,privacy)||contextualPlan'));
+          console.log('Annual anniversary, mixed question and instruction, calendar projection and prior regressions passed');
           JS
       - name: Verify independent family authentication prerequisites
         run: |
