@@ -51,6 +51,27 @@ jobs:
           assert.equal(t.autoRecord('12月24日有冇行程'),null);
           console.log('Calendar/reminder regression tests passed');
           JS
+      - name: Verify independent family authentication prerequisites
+        run: |
+          node <<'JS'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const h=fs.readFileSync('index.html','utf8');
+          if(!h.includes("version: '1.5.0-family-login'")) process.exit(0);
+          const url=h.match(/supabaseUrl:\s*'([^']+)'/)[1],key=h.match(/supabaseKey:\s*'([^']+)'/)[1];
+          assert.equal(url,'https://xejeocbxqbpppzgzcxvt.supabase.co');
+          assert(key.startsWith('sb_publishable_'));
+          (async()=>{
+            const r=await fetch(url+'/auth/v1/settings',{headers:{apikey:key}});
+            assert(r.ok,'Auth settings not accessible');
+            const s=await r.json();
+            assert.equal(s.external?.email,true,'Email Auth not enabled');
+            assert.equal(s.mailer_autoconfirm,false,'Email confirmation must remain enabled');
+            const a=await fetch(url+'/rest/v1/re_secretary_items?select=id&limit=1',{headers:{apikey:key}});
+            if(a.ok)assert.deepEqual(await a.json(),[],'Anonymous records exposed');
+            else assert([401,403].includes(a.status),'Unexpected anonymous response '+a.status);
+            console.log('Independent email authentication prerequisites and anonymous data access checked');
+          })().catch(e=>{console.error(e.message);process.exit(1)});
+          JS
       - uses: actions/configure-pages@v5
       - name: Assemble public website
         run: |
