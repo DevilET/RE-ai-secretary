@@ -35,3 +35,8 @@ Read this file before any change. These are owner-approved acceptance requiremen
 ## Secretary completion and calendar visibility
 - Never label an action complete on insert response alone. Re-read the persisted records and verify expected fields, profile/shared scope and destination display logic. Report failure or uncertain status rather than success if verification fails; preserve records and avoid duplicate retries.
 - Calendar has one independent filter: All includes both people and shared events, individual filters include that person's private and applicable shared events, Shared includes shared events. A global private filter must never silently override calendar All. Multi-day events must appear on every included date. Keep chat notes blank by default.
+
+## Conversational secretary behavior
+- Before responding, refresh authorized records and use prior conversation references to resolve follow-up questions and corrections. A report that an existing action is missing must trigger a lookup and verification, not create a duplicate or search only documents. Return a direct link to the relevant calendar record where available.
+- Execute unambiguous follow-up date/time edits of an identified event; verify persisted fields and calendar display before saying done. If multiple candidates or destructive requests are ambiguous, ask which item. Preserve explicit notes and unrelated records.
+- Distinguish contextual deterministic behavior from a real generative model. Do not enable billing, expose credentials or send private data to an unapproved provider. Official ChatGPT plan use for remotely hosted apps requires confirmed eligibility and user authorization.
