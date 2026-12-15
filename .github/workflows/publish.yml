@@ -75,8 +75,8 @@ jobs:
           const remembered=t.agentPlan('17/12 約朋友食晚飯。記住內文：需要預約');
           assert.equal(remembered.actions[0].data.note,'需要預約');
           assert.equal(t.parseReminder('今晚7點提我取件').reminder.note,'');
-          const logic=h.slice(h.indexOf('function eventOn('),h.indexOf('function dateSpan('));
-          const c=new Function(logic+'return {calendarEvents,calendarVerified,eventOn}')();
+          const logic=h.slice(h.indexOf('function annualOccur('),h.indexOf('function dateSpan('));
+          const c=new Function(util+logic+'return {calendarEvents,calendarVerified,eventOn}')();
           const member2={id:'family',name:'Emily'};
           const trip2={id:'trip',kind:'event',owner_id:'family',owner_label:'Emily',scope:'shared',payload:{title:'旅行',date:'2026-12-24',end_date:'2026-12-27',participants:['Emily','Ray']}};
           const privateE={...trip2,id:'e',scope:'private',payload:{title:'晚飯',date:'2026-12-17'}};
