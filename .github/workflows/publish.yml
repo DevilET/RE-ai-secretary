@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -134,7 +134,7 @@ jobs:
           assert(t.calendarVerified(weddingRow,[weddingRow],member2));
           assert(!t.anniversaryPlan(wedding,[weddingRow],member2).actions);
           assert(!t.anniversaryPlan('我們是2018年6月20日結婚，結婚紀念日幾多週年',[],member2).actions);
-          assert(h.includes('r=anniversaryPlan(q,items,user,privacy)||contextualPlan'));
+          assert(h.includes('r=anniversaryPlan(q,items,user,privacy)||recordQuestion(q,history,items,user,privacy)||contextualPlan'));
           const appointment=t.agentPlan('31/12 2:30pm Emily Ray 去示例醫務所 覆診 看檢查報告及跟進 尖沙咀').actions[0];
           assert.equal(appointment.data.time,'14:30');
           assert.equal(appointment.data.title,'示例醫務所覆診');
@@ -175,7 +175,8 @@ jobs:
           const assert=require('node:assert/strict'),h=require('node:fs').readFileSync('index.html','utf8');
           const classify=h.slice(h.indexOf('function classify(')).split('\n')[0];
           const doc=h.slice(h.indexOf('function documentClassification('),h.indexOf('async function extractDocumentText('));
-          const c=new Function(classify+doc+'return documentClassification')();
+          const receipt=h.slice(h.indexOf('function receiptEvidence('),h.indexOf('function recordQuestion('));
+          const c=new Function("const validDate=s=>/^\\d{4}-\\d{2}-\\d{2}$/.test(s);"+classify+receipt+doc+'return documentClassification')();
           assert.equal(c('Insurance Claim Settlement Claim No. 123','','sample.pdf').category,'保險');
           assert.equal(c('Tax invoice number 123','','sample.pdf').category,'財務');
           assert.equal(c('','','sample.pdf').category,'待整理');
@@ -192,6 +193,20 @@ jobs:
           assert(h.includes('Number(x.payload.filing_version||0)<2'));
           assert(h.includes('stagedChatFiles.length){await saveChatFiles'));
           assert(h.includes('downloaded.size!==file.size'));
+          const logic=h.slice(h.indexOf('function receiptEvidence('),h.indexOf('function contextualPlan('));
+          const t=new Function("const validDate=s=>/^\\d{4}-\\d{2}-\\d{2}$/.test(s);"+logic+'return {receiptEvidence,recordQuestion}')();
+          const member={id:'synthetic',name:'Emily'};
+          const row={id:'fixture',kind:'record',scope:'private',owner_id:'synthetic',owner_label:'Emily',payload:{title:'胃鏡收據',file:{name:'test.png'},analysis_state:'ocr_text',extracted_text:'Official Receipt\nDate : 13 October, 2025\nGASTROSCOPY\nTotal : 1234.00 Paid : 1234.00'}};
+          const r=t.recordQuestion('幫我搵我最近照過胃鏡是何時同收費是多少',[],[row],member);
+          assert(r.text.includes('2025-10-13')&&r.text.includes('1,234.00')&&r.text.includes('幣別未標明'));
+          assert(r.text.includes('收據日期不一定是實際'));
+          assert.deepEqual(r.contextIds,['fixture']);
+          assert.equal(t.recordQuestion('幫我搵我最近照過胃鏡是何時同收費是多少',[],[row],{...member,name:'Ray'}),null);
+          assert.equal(t.recordQuestion('幫我記錄胃鏡費用',[],[row],member),null);
+          assert(t.recordQuestion('咁幾多錢',[{context_ids:['fixture']}],[row],member)?.text.includes('1,234.00'));
+          assert.equal(t.receiptEvidence('Official Receipt\nPaid: 1234.00\nPaid: 4567.00').paid_amount,null);
+          assert.equal(t.receiptEvidence('Official Receipt\nPaid: HK$ 1234.00').currency,'HKD');
+          assert.equal(c('Official Receipt\nGASTROSCOPY\nPaid: 1234.00','','test.png').document_kind,'receipt');
           JS
           mkdir -p /tmp/secretary-pdf
           cd /tmp/secretary-pdf
@@ -308,7 +323,7 @@ jobs:
           path: dist
   deploy:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     environment:
       name: github-pages
