@@ -40,7 +40,7 @@ jobs:
           const parts=h.slice(h.indexOf('const eventKinds='),h.indexOf('function eventHtml'))+h.slice(h.indexOf('function parseDate('),h.indexOf('function answer('));
           const util="const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),dateOf=s=>new Date(s+'T00:00:00'),validDate=s=>/^\\d{4}-\\d{2}-\\d{2}$/.test(s||'')&&!isNaN(dateOf(s))&&key(dateOf(s))===s;const classify=s=>/保險|保單/.test(s)?'保險':'其他';";
           const FixedDate=class extends Date {constructor(...a){super(...(a.length?a:['2026-12-14T09:39:00Z']))}};
-          const t=new Function('Date',util+parts+'return {autoRecord,eventOn,eventIcon,parseReminder,agentPlan,agentDuplicate};')(FixedDate);
+          const t=new Function('Date',util+parts+'return {autoRecord,eventOn,eventIcon,parseReminder,agentPlan,agentDuplicate,contextualPlan};')(FixedDate);
           const trip=t.autoRecord('記錄24-27Dec 去ray emily佛山');
           assert.equal(trip.kind,'event');assert.equal(trip.shared,true);assert.equal(trip.data.date,'2026-12-24');assert.equal(trip.data.end_date,'2026-12-27');assert.equal(t.eventIcon({payload:trip.data}),'🧳');
           for(const day of [24,25,26,27])assert(t.eventOn({payload:trip.data},'2026-12-'+day));
@@ -89,8 +89,21 @@ jobs:
           assert(!c.calendarVerified(trip2,[privateE],member2));
           assert(!c.calendarVerified(trip2,[{...trip2,payload:{...trip2.payload,end_date:'2026-12-25'}}],member2));
           assert(h.includes("calendarEvents(items,user,filter)"));
-          assert(h.includes(".select('*').in('id',requested.map"));
-          console.log('Calendar visibility, date spans, readback and prior regressions passed');
+          assert(h.includes(".select('*').in('id',expected.map"));
+          const tripNamed={...trip2,payload:{...trip2.payload,title:'去佛山旅行'}};
+          const lookup=t.contextualPlan('佛山旅行無在日曆內',[],[tripNamed,privateR,outsider],member2);
+          assert.deepEqual(lookup.contextIds,['trip']);
+          assert(lookup.contextVerified);
+          assert.deepEqual(t.contextualPlan('咁佢幾時',[{context_ids:['trip']}],[tripNamed],member2).contextIds,['trip']);
+          assert.deepEqual(t.contextualPlan('24/12有冇行程',[],[tripNamed,privateR,outsider],member2).contextIds,['trip']);
+          assert.equal(t.contextualPlan('24-27/12 Emily Ray 去佛山旅行',[],[tripNamed],member2),null);
+          const meal={...privateE,payload:{...privateE.payload,time:'18:30',note:'保留'}};
+          const edit=t.contextualPlan('改到晚上7時',[{context_ids:['e']}],[meal],member2);
+          assert.equal(edit.edits[0].payload.time,'19:00');
+          assert.equal(edit.edits[0].payload.note,'保留');
+          assert.equal(t.contextualPlan('改到18/12',[{context_ids:['e']}],[meal],member2).edits[0].payload.date,'2026-12-18');
+          assert(!t.contextualPlan('改到晚上7時',[{context_ids:['e','trip']}],[meal,tripNamed],member2).edits);
+          console.log('Contextual chat, calendar readback, safe follow-up edits and prior regressions passed');
           JS
       - name: Verify independent family authentication prerequisites
         run: |
