@@ -293,7 +293,20 @@ jobs:
               await page.goto('http://127.0.0.1:8765/');
               await page.locator('#copySecretaryGuide').waitFor();
               assert.equal(await page.locator('#chatForm').count(),0);
-              assert.equal(await page.locator('a[href="https://chatgpt.com/"]').count(),1);
+              assert.equal(await page.locator('a[href="https://chatgpt.com/"]').count(),0);
+              await page.locator('#inboxText').fill('Synthetic request: review calendar');
+              await page.locator('#inboxSend').click();
+              await page.waitForFunction(()=>window.__fixture.rows.some(x=>x.payload.source==='website_inbox'&&x.payload.inbox_state==='queued'));
+              await page.getByText('已收件・待處理',{exact:false}).waitFor();
+              assert.equal(await page.evaluate(()=>window.__fixture.rows.filter(x=>x.payload.source==='website_inbox').length),1);
+              await page.evaluate(()=>{const row=window.__fixture.rows.find(x=>x.payload.source==='website_inbox');Object.assign(row.payload,{reply:'Synthetic verified answer',inbox_state:'done',verification:'verified'});});
+              await page.locator('#reloadSecretaryLog').click();
+              await page.getByText('Synthetic verified answer',{exact:true}).waitFor();
+              await page.locator('[data-inbox-follow]').first().click();
+              await page.locator('#inboxText').fill('Synthetic follow-up');
+              await page.locator('#inboxSend').click();
+              await page.waitForFunction(()=>window.__fixture.rows.some(x=>x.payload.query==='Synthetic follow-up'&&x.payload.parent_chat_id));
+              await page.getByText('Synthetic follow-up',{exact:true}).waitFor();
               assert.equal(page.url(),'http://127.0.0.1:8765/');
               await page.locator('.mobile-nav [data-nav="calendar"]').click();
               await page.locator('#addEvent').waitFor();
@@ -304,7 +317,8 @@ jobs:
               await page.locator('#copySecretaryGuide').waitFor();
               await page.locator('#reloadSecretaryLog').click();
               await page.locator('#copySecretaryGuide').waitFor();
-              assert.equal(await page.evaluate(()=>window.__fixture.rows.length),0);
+              assert.equal(await page.evaluate(()=>window.__fixture.rows.length),2);
+              await page.evaluate(()=>{window.__fixture.rows.splice(0);items=[];});
               // Legacy chat remains dormant in production. Retain regression coverage in this isolated fixture.
               await page.evaluate(()=>{chat=legacyChat;render()});
               await page.locator('#chatForm').waitFor();
@@ -354,7 +368,7 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 12); do
-            if curl -fsSL --max-time 15 "${SITE_URL%/}/version.json?sha=$GITHUB_SHA" > /tmp/version.json && python3 -c 'import json,os; assert json.load(open("/tmp/version.json"))["commit"] == os.environ["GITHUB_SHA"]' && curl -fsSL --max-time 15 "${SITE_URL%/}/?sha=$GITHUB_SHA" > /tmp/homepage.html && grep -q 'My AI Secretary' /tmp/homepage.html && grep -q '1.8.0-chatgpt-control' /tmp/homepage.html && grep -q 'AI 秘書工作紀錄' /tmp/homepage.html && curl -fsSL --max-time 15 "${SITE_URL%/}/vendor/pdfjs/pdf.mjs" -o /tmp/pdf-live.mjs && test -s /tmp/pdf-live.mjs && curl -fsSL --max-time 15 "${SITE_URL%/}/vendor/ocr/worker.min.js" -o /tmp/ocr-live.js && test -s /tmp/ocr-live.js; then
+            if curl -fsSL --max-time 15 "${SITE_URL%/}/version.json?sha=$GITHUB_SHA" > /tmp/version.json && python3 -c 'import json,os; assert json.load(open("/tmp/version.json"))["commit"] == os.environ["GITHUB_SHA"]' && curl -fsSL --max-time 15 "${SITE_URL%/}/?sha=$GITHUB_SHA" > /tmp/homepage.html && grep -q 'My AI Secretary' /tmp/homepage.html && grep -q '1.8.1-secretary-inbox' /tmp/homepage.html && grep -q '留言給 AI 秘書' /tmp/homepage.html && curl -fsSL --max-time 15 "${SITE_URL%/}/vendor/pdfjs/pdf.mjs" -o /tmp/pdf-live.mjs && test -s /tmp/pdf-live.mjs && curl -fsSL --max-time 15 "${SITE_URL%/}/vendor/ocr/worker.min.js" -o /tmp/ocr-live.js && test -s /tmp/ocr-live.js; then
               echo "Verified live commit $GITHUB_SHA"
               exit 0
             fi
