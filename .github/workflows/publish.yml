@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Check HTML and JavaScript
@@ -199,6 +199,34 @@ jobs:
           tar -xzf pdfjs-dist-4.10.38.tgz
           test -s package/legacy/build/pdf.mjs
           test -s package/legacy/build/pdf.worker.mjs
+      - name: Test attachment instructions and bundle local OCR
+        run: |
+          node <<'JS'
+          const assert=require('node:assert/strict'),h=require('node:fs').readFileSync('index.html','utf8');
+          const t=new Function(h.slice(h.indexOf('function attachmentIntent('),h.indexOf('async function fulfillAttachmentIntent('))+'return attachmentIntent')();
+          const q='這裡有診所地址，另外幫我記下醫療費用';
+          const r=t('Address: 123 Example Road\nAmount paid: HK$ 1,200.00',q,97);
+          assert(r.addressWanted&&r.expenseWanted);assert.equal(r.address,'123 Example Road');assert.equal(r.amount,1200);
+          assert.equal(t('Total amount: HK$ 1200',q,99).amount,null);
+          assert.equal(t('Amount paid: HK$ 1200',q,50).amount,null);
+          assert.equal(t('Amount paid: HK$ 1200\nAmount paid: HK$ 1500',q,99).amount,null);
+          assert(h.includes('attachment_action_status'));
+          assert(h.includes('expense_source_record_id'));
+          JS
+          mkdir -p /tmp/secretary-ocr/site/vendor/ocr/{core,lang}
+          cd /tmp/secretary-ocr
+          npm pack tesseract.js@6.0.1 tesseract.js-core@6.0.0 @tesseract.js-data/eng@1.0.0 @tesseract.js-data/chi_tra@1.0.0 --ignore-scripts --silent
+          for p in tesseract.js-6.0.1 tesseract.js-core-6.0.0 tesseract.js-data-eng-1.0.0 tesseract.js-data-chi_tra-1.0.0; do
+            mkdir "$p"
+            tar -xzf "$p.tgz" -C "$p"
+          done
+          cp tesseract.js-6.0.1/package/dist/{tesseract.min.js,worker.min.js} site/vendor/ocr/
+          cp tesseract.js-core-6.0.0/package/tesseract-core*.wasm* site/vendor/ocr/core/
+          cp tesseract.js-data-eng-1.0.0/package/4.0.0_best_int/eng.traineddata.gz site/vendor/ocr/lang/
+          cp tesseract.js-data-chi_tra-1.0.0/package/4.0.0_best_int/chi_tra.traineddata.gz site/vendor/ocr/lang/
+          cp tesseract.js-6.0.1/package/LICENSE.md site/vendor/ocr/LICENSE-TESSERACT-JS.md || cp tesseract.js-6.0.1/package/LICENSE site/vendor/ocr/LICENSE-TESSERACT-JS
+          test -s site/vendor/ocr/worker.min.js
+          test -s site/vendor/ocr/lang/chi_tra.traineddata.gz
       - uses: actions/configure-pages@v5
       - name: Assemble public website
         run: |
@@ -207,6 +235,7 @@ jobs:
           mkdir -p dist/vendor/pdfjs
           cp /tmp/secretary-pdf/package/legacy/build/pdf.mjs /tmp/secretary-pdf/package/legacy/build/pdf.worker.mjs /tmp/secretary-pdf/package/LICENSE dist/vendor/pdfjs/
           cp -R /tmp/secretary-pdf/package/cmaps /tmp/secretary-pdf/package/standard_fonts dist/vendor/pdfjs/
+          cp -R /tmp/secretary-ocr/site/vendor/ocr dist/vendor/
           node --check sw.js
           python3 -c 'import json,os,re,pathlib; h=pathlib.Path("index.html").read_text(); v=re.search(r"version:\s*\x27([^\x27]+)\x27",h).group(1); pathlib.Path("dist/version.json").write_text(json.dumps({"commit":os.environ["GITHUB_SHA"],"version":v}))'
           touch dist/.nojekyll
@@ -230,7 +259,7 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 12); do
-            if curl -fsSL --max-time 15 "${SITE_URL%/}/version.json?sha=$GITHUB_SHA" > /tmp/version.json && python3 -c 'import json,os; assert json.load(open("/tmp/version.json"))["commit"] == os.environ["GITHUB_SHA"]' && curl -fsSL --max-time 15 "${SITE_URL%/}/?sha=$GITHUB_SHA" > /tmp/homepage.html && grep -q 'My AI Secretary' /tmp/homepage.html && curl -fsSL --max-time 15 "${SITE_URL%/}/vendor/pdfjs/pdf.mjs" -o /tmp/pdf-live.mjs && test -s /tmp/pdf-live.mjs; then
+            if curl -fsSL --max-time 15 "${SITE_URL%/}/version.json?sha=$GITHUB_SHA" > /tmp/version.json && python3 -c 'import json,os; assert json.load(open("/tmp/version.json"))["commit"] == os.environ["GITHUB_SHA"]' && curl -fsSL --max-time 15 "${SITE_URL%/}/?sha=$GITHUB_SHA" > /tmp/homepage.html && grep -q 'My AI Secretary' /tmp/homepage.html && curl -fsSL --max-time 15 "${SITE_URL%/}/vendor/pdfjs/pdf.mjs" -o /tmp/pdf-live.mjs && test -s /tmp/pdf-live.mjs && curl -fsSL --max-time 15 "${SITE_URL%/}/vendor/ocr/worker.min.js" -o /tmp/ocr-live.js && test -s /tmp/ocr-live.js; then
               echo "Verified live commit $GITHUB_SHA"
               exit 0
             fi
