@@ -1,16 +1,16 @@
 {
   "id": "./",
-  "name": "RE AI Secretary 私人秘書",
-  "short_name": "RE Secretary",
+  "name": "REminder｜RE - AI生活秘書",
+  "short_name": "REminder",
   "lang": "zh-Hant",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f5f6f2",
+  "background_color": "#edf4f2",
   "theme_color": "#1b3447",
   "icons": [
     {
-      "src": "./icon.svg",
+      "src": "./icon.svg?v=2",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
