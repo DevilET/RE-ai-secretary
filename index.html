@@ -750,5 +750,17 @@ async function testPush(){let reg=await getPushRegistration(),sub=await reg.push
 async function disablePush(silent=false){if(!pushSupported())return;let reg=await getPushRegistration(),sub=await reg.pushManager.getSubscription();if(sub){try{await pushApi('unsubscribe',{endpoint:sub.endpoint})}finally{await sub.unsubscribe()}}pushEnabled=false;updatePushUI();if(!silent)pushMessage('此手機通知已停用。')}
 
 let viewRefreshRunning=false;async function refreshSecretaryView(){if(!user||!cloud||busy||fileAuditRunning||viewRefreshRunning||document.hidden||modal.open||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))return;viewRefreshRunning=true;try{const before=JSON.stringify(items);await load();if(before!==JSON.stringify(items)&&user&&!busy&&!modal.open&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName))render()}catch{}finally{viewRefreshRunning=false}}document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshSecretaryView()});window.addEventListener('focus',refreshSecretaryView);setInterval(refreshSecretaryView,30000);
+const deployedCommit='__RE_DEPLOY_COMMIT__';
+let versionChecking=false;
+async function checkWebsiteVersion(){
+ if(versionChecking||document.hidden||busy||fileAuditRunning||modal.open||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)||document.querySelector('#inboxText')?.value?.trim())return;
+ if(!/^[a-f0-9]{40}$/.test(deployedCommit))return;
+ versionChecking=true;
+ try{const r=await fetch('./version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=await r.json();if(!/^[a-f0-9]{40}$/.test(v.commit)||v.commit===deployedCommit)return;
+ if(busy||modal.open||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)||document.querySelector('#inboxText')?.value?.trim())return;
+ const u=new URL(location.href);if(u.searchParams.get('release')===v.commit)return;u.searchParams.set('release',v.commit);location.replace(u.href);
+ }catch{}finally{versionChecking=false}
+}
+window.addEventListener('pageshow',checkWebsiteVersion);window.addEventListener('focus',checkWebsiteVersion);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkWebsiteVersion()});setInterval(checkWebsiteVersion,60000);
 init();if('serviceWorker'in navigator&&location.protocol==='https:'&&cloud)navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
 </script></body></html>
