@@ -257,6 +257,8 @@ jobs:
           cp -R /tmp/secretary-ocr/site/vendor/ocr dist/vendor/
           node --check sw.js
           python3 -c 'import json,os,re,pathlib; h=pathlib.Path("index.html").read_text(); v=re.search(r"version:\s*\x27([^\x27]+)\x27",h).group(1); pathlib.Path("dist/version.json").write_text(json.dumps({"commit":os.environ["GITHUB_SHA"],"version":v}))'
+          sed -i "s/__RE_DEPLOY_COMMIT__/$GITHUB_SHA/g" dist/index.html
+          grep -q "const deployedCommit='$GITHUB_SHA'" dist/index.html
           touch dist/.nojekyll
       - name: Exercise ChatGPT work log, navigation and retained attachment logic in mobile WebKit
         run: |
