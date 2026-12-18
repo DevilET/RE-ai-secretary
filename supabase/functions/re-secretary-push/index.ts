@@ -16,14 +16,27 @@ function reminderText(payload:any,at:string){
  const when=new Intl.DateTimeFormat("zh-HK",{timeZone:"Asia/Hong_Kong",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date(at));
  return {title:"REminder",body:title+" · "+when};
 }
-async function deliver(sub:any,c:any,title:string,body:string,tag:string,extra:Record<string,unknown>={},ttl=3600){return await webpush.sendNotification({endpoint:sub.endpoint,keys:{p256dh:sub.p256dh,auth:sub.auth}},JSON.stringify({title,body,tag,...extra}),{vapidDetails:{subject:"https://devilet.github.io/RE-ai-secretary/",publicKey:c.public_key,privateKey:c.private_key},TTL:ttl,urgency:"high",timeout:8000});}
+// Immutable declarative Web Push lets current iOS display the notification
+// without starting a cached or unavailable service worker. Legacy fields
+// intentionally remain at the top level for older installed workers.
+function makePushPayload(title,body,tag,extra){
+ const url=new URL("https://devilet.github.io/RE-ai-secretary/?page="+(extra.itemId?"tasks":"settings"));
+ if(typeof extra.itemId==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(extra.itemId))url.searchParams.set("item",extra.itemId);
+ if(typeof extra.receipt==="string"&&/^[a-f0-9]{64}$/.test(extra.receipt))url.hash="push-receipt="+extra.receipt;
+ return {web_push:8030,notification:{title,body,tag,lang:"zh-HK",dir:"ltr",silent:false,navigate:url.href},mutable:false,title,body,tag,...extra};
+}
+function providerInfo(response:any){return {status:Number(response.statusCode),id:typeof response.headers?.["apns-id"]==="string"?response.headers["apns-id"].slice(0,100):null};}
+async function deliver(sub:any,c:any,title:string,body:string,tag:string,extra:Record<string,unknown>={},ttl=3600){
+ const response=await webpush.sendNotification({endpoint:sub.endpoint,keys:{p256dh:sub.p256dh,auth:sub.auth}},JSON.stringify(makePushPayload(title,body,tag,extra)),{vapidDetails:{subject:"https://devilet.github.io/RE-ai-secretary/",publicKey:c.public_key,privateKey:c.private_key},contentEncoding:"aes128gcm",TTL:ttl,urgency:"high",timeout:8000});
+ const info=providerInfo(response);if(info.status<200||info.status>=300)throw Error("Push provider did not accept notification");return info;
+}
 async function sendDiagnostic(sub:any,c:any){
  const receipt=makeReceipt(),stamp=new Date().toISOString(),cooldown=new Date(Date.now()-30000).toISOString();
- const claimed=check(await table("push_subscriptions").update({test_receipt_hash:await hashReceipt(receipt),test_requested_at:stamp,test_accepted_at:null,test_displayed_at:null}).eq("id",sub.id).or("test_requested_at.is.null,test_requested_at.lt."+cooldown).select("id"));
+ const claimed=check(await table("push_subscriptions").update({test_receipt_hash:await hashReceipt(receipt),test_requested_at:stamp,test_accepted_at:null,test_displayed_at:null,test_provider_status:null,test_provider_request_id:null,test_clicked_at:null}).eq("id",sub.id).or("test_requested_at.is.null,test_requested_at.lt."+cooldown).select("id"));
  if(!claimed.length)return {ok:true,queued:false};
- await deliver(sub,c,"REminder","通知測試 · 手機定時提醒服務","secretary-test",{receipt},300);
- check(await table("push_subscriptions").update({test_accepted_at:new Date().toISOString()}).eq("id",sub.id).eq("test_requested_at",stamp));
- return {ok:true,queued:true};
+ const provider=await deliver(sub,c,"REminder","通知測試 · iPhone 系統直接通知","secretary-test-"+stamp.slice(0,16),{receipt},300);
+ check(await table("push_subscriptions").update({test_accepted_at:new Date().toISOString(),test_provider_status:provider.status,test_provider_request_id:provider.id}).eq("id",sub.id).eq("test_requested_at",stamp));
+ return {ok:true,queued:true,providerStatus:provider.status};
 }
 async function dispatch(){
  const c=await config();const now=new Date().toISOString(),cutoff=new Date(Date.now()-3600000).toISOString(),retry=new Date(Date.now()-90000).toISOString();
@@ -48,8 +61,8 @@ async function dispatch(){
    check(await table("push_deliveries").update({receipt_hash:await hashReceipt(receipt)}).match(key).eq("claimed_at",stamp));
    const message=reminderText(current.payload,j.reminder_at);
    const ttl=Math.max(1,Math.ceil((Date.parse(j.reminder_at)+3600000-Date.now())/1000));
-   await deliver(sub,c,message.title,message.body,j.item_id,{itemId:j.item_id,receipt},ttl);
-   check(await table("push_deliveries").update({state:"sent",provider_accepted_at:new Date().toISOString()}).match(key).eq("claimed_at",stamp));sent++;
+   const provider=await deliver(sub,c,message.title,message.body,j.item_id,{itemId:j.item_id,receipt},ttl);
+   check(await table("push_deliveries").update({state:"sent",provider_accepted_at:new Date().toISOString(),provider_status:provider.status,provider_request_id:provider.id}).match(key).eq("claimed_at",stamp));sent++;
   }catch(e:any){failed++;if(e?.statusCode===404||e?.statusCode===410){await table("push_subscriptions").delete().eq("id",j.subscription_id);}else await table("push_deliveries").update({state:"failed"}).match(key).eq("claimed_at",stamp);}
  }
  return {ok:true,sent,failed,checked:jobs.length};
@@ -72,12 +85,13 @@ Deno.serve(async req=>{
   }
   // A device may acknowledge its own encrypted push without an app login.
   // Only an unguessable, short-lived receipt can update that single delivery; no data is returned.
-  if(b?.action==="receipt"){
+  if(b?.action==="receipt"||b?.action==="clicked"){
    if(typeof b.receipt!=="string"||!/^([a-f0-9]{64})$/.test(b.receipt))return respond({ok:false},400);
    const receiptHash=await hashReceipt(b.receipt);
-   const matches=check(await table("push_deliveries").update({displayed_at:new Date().toISOString()}).eq("receipt_hash",receiptHash).is("displayed_at",null).gte("claimed_at",new Date(Date.now()-7200000).toISOString()).select("item_id"));
+   const clicked=b.action==="clicked",field=clicked?"clicked_at":"displayed_at",testField=clicked?"test_clicked_at":"test_displayed_at",stamp=new Date().toISOString();
+   const matches=check(await table("push_deliveries").update({[field]:stamp}).eq("receipt_hash",receiptHash).is(field,null).gte("claimed_at",new Date(Date.now()-(clicked?86400000:7200000)).toISOString()).select("item_id"));
    if(matches.length===1)return respond({ok:true,recorded:true});
-   const tests=check(await table("push_subscriptions").update({test_displayed_at:new Date().toISOString()}).eq("test_receipt_hash",receiptHash).is("test_displayed_at",null).gte("test_requested_at",new Date(Date.now()-900000).toISOString()).select("id"));
+   const tests=check(await table("push_subscriptions").update({[testField]:stamp}).eq("test_receipt_hash",receiptHash).is(testField,null).gte("test_requested_at",new Date(Date.now()-(clicked?86400000:900000)).toISOString()).select("id"));
    return respond({ok:true,recorded:tests.length===1});
   }
   const token=req.headers.get("authorization")?.replace(/^Bearer\s+/i,"");if(!token)return respond({error:"Unauthorized"},401);
@@ -91,7 +105,7 @@ Deno.serve(async req=>{
   if(b.action==="subscribe"){
    const keys=b.subscription?.keys;if(!validKey(keys?.p256dh,80,100)||!validKey(keys?.auth,20,30))return respond({error:"Invalid subscription keys"},400);
    const old=check(await table("push_subscriptions").select("id,owner_id,p256dh,auth").eq("endpoint",endpoint).maybeSingle());
-   if(old&&(old.p256dh!==keys.p256dh||old.auth!==keys.auth))return respond({error:"Subscription mismatch"},409);
+   if(old&&old.owner_id!==uid&&(old.p256dh!==keys.p256dh||old.auth!==keys.auth))return respond({error:"Subscription mismatch"},409);
    if(old&&old.owner_id!==uid)check(await table("push_subscriptions").delete().eq("id",old.id));
    check(await table("push_subscriptions").upsert({owner_id:uid,endpoint,p256dh:keys.p256dh,auth:keys.auth,updated_at:new Date().toISOString()},{onConflict:"endpoint"}));
    return respond({ok:true});
@@ -101,7 +115,8 @@ Deno.serve(async req=>{
    if(!sub)return respond({enabled:false});
    const accepted=check(await table("push_deliveries").select("provider_accepted_at").eq("subscription_id",sub.id).not("provider_accepted_at","is",null).order("provider_accepted_at",{ascending:false}).limit(1));
    const displayed=check(await table("push_deliveries").select("displayed_at").eq("subscription_id",sub.id).not("displayed_at","is",null).order("displayed_at",{ascending:false}).limit(1));
-   return respond({enabled:true,lastAccepted:accepted[0]?.provider_accepted_at||null,lastDisplayed:displayed[0]?.displayed_at||null,lastTestAccepted:sub.test_accepted_at||null,lastTestDisplayed:sub.test_displayed_at||null});
+   const clicked=check(await table("push_deliveries").select("clicked_at").eq("subscription_id",sub.id).not("clicked_at","is",null).order("clicked_at",{ascending:false}).limit(1));
+   return respond({enabled:true,lastAccepted:accepted[0]?.provider_accepted_at||null,lastDisplayed:displayed[0]?.displayed_at||null,lastClicked:clicked[0]?.clicked_at||null,lastTestAccepted:sub.test_accepted_at||null,lastTestDisplayed:sub.test_displayed_at||null,lastTestClicked:sub.test_clicked_at||null,lastTestProviderStatus:sub.test_provider_status||null});
   }
   if(b.action==="unsubscribe"){if(sub)check(await table("push_subscriptions").delete().eq("id",sub.id));return respond({ok:true});}
   if(b.action==="test"){if(!sub)return respond({error:"Device not registered"},409);const c=await config();return respond(await sendDiagnostic(sub,c));}
