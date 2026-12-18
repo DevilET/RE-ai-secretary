@@ -1,0 +1,24 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const h=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');
+const fn=h.slice(h.indexOf('function dashboardAlerts('),h.indexOf('\n',h.indexOf('function dashboardAlerts(')));
+const alerts=new Function('const validDate=s=>/^\\d{4}-\\d{2}-\\d{2}$/.test(s);'+fn+';return dashboardAlerts')();
+const task=(due,time,done=false)=>({kind:'task',payload:{due,time,done}});
+const record={kind:'record',payload:{due:'2026-12-18'}};
+const now=Date.parse('2026-12-18T10:00:00+08:00');
+assert.deepEqual(alerts([record],[task('2026-12-17','19:00'),task('2026-12-18','09:00'),task('2026-12-18','11:00'),task('2026-12-19','08:00',true)],now).map(x=>[x.kind,x.alertDate]),[['record','2026-12-18'],['task','2026-12-18']]);
+assert(h.includes('openDashboardReminders(alerts)'));
+assert(h.includes("openForm('task',notificationItem)"));
+const handlers={},calls=[],id='01234567-1234-1234-1234-0123456789ab',token='a'.repeat(64);
+const self={registration:{scope:'https://example.invalid/secretary/',showNotification:async(title,opts)=>{calls.push(['show',title,opts])}},clients:{matchAll:async()=>[],openWindow:async(url)=>calls.push(['open',url])},addEventListener:(name,fn)=>handlers[name]=fn};
+vm.runInNewContext(sw,{self,URL,fetch:async(url,opts)=>{calls.push(['ack',JSON.parse(opts.body)]);return {ok:true}}});
+(async()=>{
+ let p;handlers.push({data:{json:()=>({title:'REminder',body:'測試事項 · 18/12 11:00',tag:id,itemId:id,receipt:token})},waitUntil:x=>p=x});await p;
+ assert.equal(calls[0][0],'show');assert.equal(calls[0][2].body,'測試事項 · 18/12 11:00');assert.equal(calls[1][0],'ack');assert.equal(calls[1][1].receipt,token);
+ handlers.notificationclick({notification:{close(){},data:{itemId:id}},waitUntil:x=>p=x});await p;
+ assert.equal(new URL(calls[2][1]).searchParams.get('item'),id);
+ handlers.notificationclick({notification:{close(){},data:{itemId:'https://example.invalid'}} ,waitUntil:x=>p=x});await p;
+ assert.equal(new URL(calls[3][1]).searchParams.get('item'),null);
+ calls.length=0;handlers.push({data:{json:()=>({receipt:'invalid'})},waitUntil:x=>p=x});await p;assert.equal(calls.length,1);
+ self.registration.showNotification=async()=>{throw Error('display denied')};handlers.push({data:{json:()=>({receipt:token})},waitUntil:x=>p=x});await assert.rejects(p);assert.equal(calls.length,1);
+ console.log('Reminder expiry, visible body, exact deep link, and post-display acknowledgement passed');
+})().catch(e=>{console.error(e);process.exitCode=1});
