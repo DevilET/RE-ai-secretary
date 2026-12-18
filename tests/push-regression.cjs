@@ -44,3 +44,19 @@ assert.deepEqual(dashboard.dashboardTodayEvents(fixtures,member,'shared',day).vi
 assert.deepEqual(dashboard.dashboardTodayEvents(fixtures,member,'private',day).visible.map(x=>x.id),['a','c']);
 assert(h.includes("page='home',scope='all'"));assert(h.includes("if(p==='home'&&page!=='home')scope='all'"));assert(h.includes('showAllToday'));assert(h.includes("director_audit_state:'queued',director_requested_at:"));
 assert(h.includes("scope==='shared'?'shared':'private'"));console.log('Dashboard scope, Hong Kong day, owner isolation and inbox audit markers passed');
+
+/* Synthetic finance-calendar data only. Real household data lives in the protected DB. */
+const wc=new Function(section('function wealthCalendarData(','const wealthStatus=')+';return {wealthCalendarData,wealthDayMarks}')();
+const syntheticDate='2027-01-01',syntheticPayload={feature:'wealth_calendar_2027',year:2027,days:{[syntheticDate]:{people:{E:{status:'優'},R:{status:'財'}}}}};
+const synthetic={kind:'record',scope:'private',owner_id:member.id,payload:syntheticPayload};
+assert.equal(wc.wealthCalendarData([synthetic],null),null);
+assert.equal(wc.wealthCalendarData([{...synthetic,owner_id:'other'}],member),null);
+assert.equal(wc.wealthCalendarData([{...synthetic,scope:'shared'}],member),null);
+assert.deepEqual(wc.wealthDayMarks([synthetic],member,syntheticDate),[{k:'E',name:'Emily',status:'優'},{k:'R',name:'Ray',status:'財'}]);
+assert.deepEqual(wc.wealthDayMarks([synthetic],member,syntheticDate,'Ray'),[{k:'R',name:'Ray',status:'財'}]);
+assert.deepEqual(wc.wealthDayMarks([synthetic],member,syntheticDate,'Emily'),[{k:'E',name:'Emily',status:'優'}]);
+assert.deepEqual(wc.wealthDayMarks([synthetic],member,syntheticDate,'shared'),[]);
+assert.deepEqual(wc.wealthDayMarks([synthetic],member,'2028-01-01'),[]);
+assert.deepEqual(wc.wealthDayMarks([{...synthetic,payload:{...syntheticPayload,days:{[syntheticDate]:{people:{E:{status:'藏'},R:{status:'沖'}}}}}}],member,syntheticDate),[]);
+assert(h.includes("x.payload?.feature!=='wealth_calendar_2027'"));
+console.log('Private finance-calendar isolation, date labels and profile filtering passed');

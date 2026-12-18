@@ -326,6 +326,28 @@ jobs:
               await page.locator('#copySecretaryGuide').waitFor();
               assert.equal(await page.evaluate(()=>window.__fixture.rows.length),2);
               await page.evaluate(()=>{window.__fixture.rows.splice(0);items=[];});
+              // Synthetic finance calendar: native navigation, day details, ordinary calendar badges and each profile filter.
+              await page.evaluate(()=>{window.__fixture.rows.push({id:'synthetic-wealth',kind:'record',scope:'private',owner_id:'synthetic-owner',owner_label:'Ray',payload:{feature:'wealth_calendar_2027',year:2027,days:{'2027-01-01':{date:'2027-01-01',day:'測試',year:'測試',month:'測試',change:[],people:{E:{status:'優',direct:'synthetic',charts:[],times:[]},R:{status:'財',charts:[],times:[]}}}},profiles:{E:[],R:[]},rules:[],links:[],numbers:{E:[],R:[]}}});items=structuredClone(window.__fixture.rows);});
+              await page.locator('.mobile-nav [data-nav="wealth"]').click();
+              await page.locator('#wealthMonth').waitFor();
+              assert.equal(await page.locator('[data-wealth-day="2027-01-01"] .wealth-mark').count(),2);
+              await page.locator('[data-wealth-day="2027-01-01"]').click();
+              await page.locator('#wealthDetail .wealth-card').first().waitFor();
+              assert.equal(await page.locator('#wealthDetail .wealth-card').count(),2);
+              await page.locator('#wealthFilter [data-value="Emily"]').click();
+              assert.equal(await page.locator('[data-wealth-day="2027-01-01"] .wealth-mark.e').count(),1);
+              assert.equal(await page.locator('[data-wealth-day="2027-01-01"] .wealth-mark.r').count(),0);
+              await page.locator('#wealthBack').click();
+              assert.equal(await page.locator('[data-day="2027-01-01"] .wealth-mark').count(),2);
+              await page.locator('#calfilter [data-value="Ray"]').click();
+              assert.equal(await page.locator('[data-day="2027-01-01"] .wealth-mark.r').count(),1);
+              assert.equal(await page.locator('[data-day="2027-01-01"] .wealth-mark.e').count(),0);
+              await page.locator('#calfilter [data-value="shared"]').click();
+              assert.equal(await page.locator('[data-day="2027-01-01"] .wealth-mark').count(),0);
+              await page.locator('.mobile-nav [data-nav="library"]').click();
+              assert.equal(await page.evaluate(()=>visible('record').length),0);
+              await page.evaluate(()=>{window.__fixture.rows.splice(0); items=[];});
+              await page.locator('.mobile-nav [data-nav="chat"]').click();
               // Legacy chat remains dormant in production. Retain regression coverage in this isolated fixture.
               await page.evaluate(()=>{chat=legacyChat;render()});
               await page.locator('#chatForm').waitFor();
