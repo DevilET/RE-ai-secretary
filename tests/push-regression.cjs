@@ -60,3 +60,15 @@ assert.deepEqual(wc.wealthDayMarks([synthetic],member,'2028-01-01'),[]);
 assert.deepEqual(wc.wealthDayMarks([{...synthetic,payload:{...syntheticPayload,days:{[syntheticDate]:{people:{E:{status:'藏'},R:{status:'沖'}}}}}}],member,syntheticDate),[]);
 assert(h.includes("x.payload?.feature!=='wealth_calendar_2027'"));
 console.log('Private finance-calendar isolation, date labels and profile filtering passed');
+
+/* Deep labels are transparent refinements of the base 優 only; the website derives unique monthly status without trusting a forced ranking. */
+const deepWC=new Function(section('function wealthCalendarData(','const wealthStatus=')+';return {wealthCalendarData,wealthDayMarks,wealthDeepLevel,wealthDay}')();
+const dayA='2027-01-01',dayB='2027-01-02',dayC='2026-12-01';
+const enhanced={...syntheticPayload,days:{[dayA]:{people:{E:{status:'優'},R:{status:'財'}}},[dayB]:{people:{E:{status:'優'},R:{status:'財'}}}},extra_days:{[dayC]:{people:{E:{status:'優'},R:{status:'財'}}}},deep:{days:{[dayA]:{E:{level:'special'}},[dayB]:{E:{level:'deep'},R:{level:'special'}},[dayC]:{E:{level:'deep'}}}}};
+assert.equal(deepWC.wealthDeepLevel(enhanced,dayA,'E'),'deep');
+assert.equal(deepWC.wealthDeepLevel(enhanced,dayB,'R'),'');
+assert.equal(deepWC.wealthDeepLevel(enhanced,dayC,'E'),'special');
+assert.equal(deepWC.wealthDayMarks([{...synthetic,payload:enhanced}],member,dayC,'Emily')[0].deep,'special');
+assert.deepEqual(deepWC.wealthDayMarks([{...synthetic,payload:enhanced}],member,dayC,'shared'),[]);
+assert.deepEqual(deepWC.wealthDayMarks([{...synthetic,payload:enhanced}],{id:'other'},dayC),[]);
+console.log('Additional month, deeper classification, unique monthly highlight, and access scope passed');

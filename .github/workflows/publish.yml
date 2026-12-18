@@ -328,8 +328,19 @@ jobs:
               await page.evaluate(()=>{window.__fixture.rows.splice(0);items=[];});
               // Synthetic finance calendar: native navigation, day details, ordinary calendar badges and each profile filter.
               await page.evaluate(()=>{window.__fixture.rows.push({id:'synthetic-wealth',kind:'record',scope:'private',owner_id:'synthetic-owner',owner_label:'Ray',payload:{feature:'wealth_calendar_2027',year:2027,days:{'2027-01-01':{date:'2027-01-01',day:'測試',year:'測試',month:'測試',change:[],people:{E:{status:'優',direct:'synthetic',charts:[],times:[]},R:{status:'財',charts:[],times:[]}}}},profiles:{E:[],R:[]},rules:[],links:[],numbers:{E:[],R:[]}}});items=structuredClone(window.__fixture.rows);});
+              await page.evaluate(()=>{const p=window.__fixture.rows[0].payload;const copy=date=>({...structuredClone(p.days['2027-01-01']),date});p.days['2027-01-02']=copy('2027-01-02');p.extra_days={'2026-12-01':copy('2026-12-01')};p.deep={days:{'2027-01-01':{E:{level:'deep',reasons:['Synthetic eligible']}},'2027-01-02':{E:{level:'deep',reasons:['Synthetic eligible']}},'2026-12-01':{E:{level:'special',reasons:['Synthetic unique']}}},profiles:{E:['Synthetic profile']},rules:['Synthetic rules']};items=structuredClone(window.__fixture.rows);});
               await page.locator('.mobile-nav [data-nav="wealth"]').click();
               await page.locator('#wealthMonth').waitFor();
+              await page.locator('#wealthMonth').selectOption('-1');
+              assert.equal(await page.locator('[data-wealth-day="2026-12-01"] .wealth-mark.special.e').count(),1);
+              await page.locator('[data-wealth-day="2026-12-01"]').click();
+              await page.locator('#wealthDetail .wealth-deep-detail').waitFor();
+              await page.locator('#wealthBack').click();
+              assert.equal(await page.locator('[data-day="2026-12-01"] .wealth-mark.special.e').count(),1);
+              await page.locator('.mobile-nav [data-nav="wealth"]').click();
+              await page.locator('#wealthMonth').selectOption('0');
+              assert.equal(await page.locator('[data-wealth-day="2027-01-01"] .wealth-mark.deep.e').count(),1);
+              assert.equal(await page.locator('[data-wealth-day="2027-01-01"] .wealth-mark.special').count(),0);
               assert.equal(await page.locator('[data-wealth-day="2027-01-01"] .wealth-mark').count(),2);
               await page.locator('[data-wealth-day="2027-01-01"]').click();
               await page.locator('#wealthDetail .wealth-card').first().waitFor();
