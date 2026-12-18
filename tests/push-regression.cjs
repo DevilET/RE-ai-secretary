@@ -28,3 +28,19 @@ vm.runInNewContext(sw,{self,URL,fetch:async(url,opts)=>{calls.push(['ack',JSON.p
  self.registration.showNotification=async()=>{throw Error('display denied')};handlers.push({data:{json:()=>({receipt:token})},waitUntil:x=>p=x});await assert.rejects(p);assert.equal(calls.length,1);
  assert(h.includes("action:'clicked',receipt:token"));assert(h.includes("pushReadyRegistration=reg"));console.log('Native immutable declarative push, legacy fallback, expiry, exact deep link and click receipt regression passed');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+/* Dashboard scopes do not lose data, and use the Hong Kong calendar date. */
+const section=(a,b)=>h.slice(h.indexOf(a),h.indexOf(b,h.indexOf(a)));
+const dashboard=new Function("const byDate=(a,b)=>(a.payload.time||'').localeCompare(b.payload.time||'');const validDate=s=>/^\\d{4}-\\d{2}-\\d{2}$/.test(s);"+section('function annualOccur(','function calendarVerified(')+section('function hongKongToday(','function home(')+';return {dashboardTodayEvents,hongKongToday}')();
+const day='2026-12-18',member={id:'fixture',name:'Emily'},event=(id,scope,owner_label,owner_id='fixture',participants=[])=>({id,kind:'event',scope,owner_label,owner_id,payload:{date:day,time:'18:30',participants}});
+const fixtures=[event('a','private','Emily'),event('b','private','Ray'),event('other','private','Emily','unrelated')];
+assert.equal(dashboard.hongKongToday(new Date('2026-12-17T16:01:00Z')),day);
+let result=dashboard.dashboardTodayEvents(fixtures,member,'shared',day);
+assert.equal(result.visible.length,0);assert.equal(result.hiddenCount,2);
+assert.deepEqual(dashboard.dashboardTodayEvents(fixtures,member,'all',day).visible.map(x=>x.id),['a','b']);
+assert.deepEqual(dashboard.dashboardTodayEvents(fixtures,member,'private',day).visible.map(x=>x.id),['a']);
+fixtures.push(event('c','shared','Ray','fixture',['Emily','Ray']));
+assert.deepEqual(dashboard.dashboardTodayEvents(fixtures,member,'shared',day).visible.map(x=>x.id),['c']);
+assert.deepEqual(dashboard.dashboardTodayEvents(fixtures,member,'private',day).visible.map(x=>x.id),['a','c']);
+assert(h.includes("page='home',scope='all'"));assert(h.includes("if(p==='home'&&page!=='home')scope='all'"));assert(h.includes('showAllToday'));assert(h.includes("director_audit_state:'queued',director_requested_at:"));
+assert(h.includes("scope==='shared'?'shared':'private'"));console.log('Dashboard scope, Hong Kong day, owner isolation and inbox audit markers passed');
